@@ -228,6 +228,30 @@ input[type=text]::placeholder{color:#7f759e}
 .shots2 figcaption{font-size:10px;color:#a99dd0;margin-top:4px;text-align:center}
 .privacy{margin-top:8px;font-size:10.5px;color:#8a80ad;text-align:center}
 .skip{display:block;margin:10px auto 0;font-size:11px;color:#8a80ad;text-decoration:underline;background:none;border:0;font-family:inherit}
+.lockNote{margin:10px auto 0;font-size:11.5px;color:#a99dd0;text-align:center;line-height:1.6;max-width:260px}
+.daily-card{margin-top:12px;padding:14px 14px 12px}
+.dhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.dhead b{font-size:14.5px}
+.dhead span{font-size:11px;color:#ffd166;font-weight:800}
+.dNote{font-size:12.5px;color:#b6acd8;line-height:1.9;text-align:center;padding:4px 2px}
+.dNote .chip{margin:8px auto 0;display:block}
+.dq{display:flex;align-items:center;gap:10px;width:100%;text-align:right;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:11px 12px;margin-top:8px;font-family:inherit;color:#fff}
+.dq .dqE{width:34px;height:34px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;background:rgba(255,209,102,.14);color:#ffd166;flex:none}
+.dq .dqT{flex:1;display:flex;flex-direction:column;gap:2px}
+.dq .dqT b{font-size:13.5px}
+.dq .dqT small{font-size:11px;color:#ffd166;font-weight:700}
+.dq .dqGo{font-size:18px;color:#8a80ad}
+.dq.done{opacity:.72}
+.dq.done .dqT small{color:#7fd39a}
+.dq.miss .dqT small{color:#b6acd8}
+.dq.miss .dqE{background:rgba(255,255,255,.08);color:#a99dd0}
+.qOpts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.qOpt{display:block;width:100%;text-align:right;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;font-family:inherit;color:#fff;font-size:13.5px;line-height:1.6}
+.qOpt.ok{background:rgba(80,200,120,.18);border-color:rgba(80,200,120,.55)}
+.qOpt.bad{background:rgba(230,80,80,.16);border-color:rgba(230,80,80,.5)}
+.qRes{margin-top:12px;font-size:13.5px;font-weight:800;text-align:center;line-height:1.7}
+.qRes.ok{color:#7fd39a}
+.qRes.bad{color:#ff9a9a}
 .logo{cursor:pointer}
 .row2{display:flex;gap:8px;margin-top:14px}
 .row2 .btn-main{padding:13px;font-size:14.5px}
@@ -399,6 +423,10 @@ input[type=text]::placeholder{color:#7f759e}
         <div class="card mini"><small>جلسات</small><b id="tSessions">0</b></div>
         <div class="card mini"><small>أيام متتالية</small><b id="tStreak">0</b></div>
       </div>
+      <div class="card daily-card">
+        <div class="dhead"><b>أسئلة النهارده</b><span id="dailyCoins">٩٠ كوينز للسؤال</span></div>
+        <div id="dailyList"></div>
+      </div>
       
     </section>
 
@@ -511,6 +539,10 @@ input[type=text]::placeholder{color:#7f759e}
   </div>
 </div>
 
+<div class="overlay hidden" id="qOverlay">
+  <div class="sheet" id="qSheet"></div>
+</div>
+
 <input type="file" accept="image/*" capture="environment" id="fileIn" style="display:none">
 <div class="toast" id="toast"></div>
 <script>
@@ -552,7 +584,7 @@ function dayShift(k){
 function defaultState(){
   return {name:'مدينتي', coins:90, buildings:[], totalMinutes:0, totalSessions:0,
           minutesToday:0, sessionsToday:0, lastDay:todayKey(), streak:0,
-          neighbours:[], visited:{}, history:{}, photoBefore:'', photoAfter:'', photoChecks:0, kids:[], customMin:25, pos:{x:150,y:372}};
+          neighbours:[], visited:{}, history:{}, photoBefore:'', photoAfter:'', photoChecks:0, kids:[], customMin:25, daily:null, pos:{x:150,y:372}};
 }
 var state=defaultState();
 
@@ -1541,7 +1573,7 @@ function renderLevel(){
   $('#lvlNext').textContent='التالي مستوى '+(lv+1);
 }
 function escapeHtml(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-function renderAll(){ renderTop(); paintPortrait($('#avatarC'), state.uid||state.name||'player', state.name); renderTimer(); renderPhotoCard(); renderScene(); renderCityInfo(); renderStrip(); renderShop(); renderNeigh(); renderStats(); renderAI(); renderKidShop(); roomChips(); }
+function renderAll(){ renderTop(); paintPortrait($('#avatarC'), state.uid||state.name||'player', state.name); renderTimer(); renderPhotoCard(); renderDaily(); renderScene(); renderCityInfo(); renderStrip(); renderShop(); renderNeigh(); renderStats(); renderAI(); renderKidShop(); roomChips(); }
 
 /* ================= PLOT SHEET ================= */
 function openPlot(i){
@@ -1840,8 +1872,14 @@ function renderPhotoCard(){
   }
   if(state.photoChecks>0) h.textContent += ' • جلسات متأكد منها: '+fmt(state.photoChecks);
 }
+function syncDoneButtons(){
+  var b=$('#doneBuild'); if(!b||!b.parentNode) return;
+  var locked=(shotStep==='ask'||shotStep==='bad');
+  b.parentNode.style.display=locked?'none':'';
+}
 function renderShotStep(){
   var w=$('#shotWrap'); if(!w) return;
+  syncDoneButtons();
   var cam='<svg viewBox="0 0 24 24"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>';
   if(shotStep==='ok'||shotStep==='checking'){
     w.innerHTML='<div class="shots2">'+
@@ -1854,9 +1892,8 @@ function renderShotStep(){
   if(shotStep==='scribble'){ w.innerHTML=''; renderAIWrap(); return; }
   w.innerHTML='<button class="btn-cam" id="camAfter">'+cam+' صوّر الورقة بعد المذاكرة</button>'+
     (shotStep==='bad'? '<div class="verify bad">'+shotMsg+'</div>' : '<div class="verify">صوّر نفس الورقة بعد ما كتبت فيها.</div>')+
-    '<button class="skip" id="shotSkip">تخطي الصورة</button>';
+    '<div class="lockNote">الصورة دي إثبات المذاكرة، والجلسة مش بتتقفل من غيرها.</div>';
   $('#camAfter').onclick=function(){ takeShot('after'); };
-  $('#shotSkip').onclick=closeDone;
 }
 function closeDone(){
   $('#doneOverlay').classList.add('hidden');
@@ -2084,7 +2121,7 @@ function aiUndo(){
 }
 /* ---- session check ---- */
 function aiStartCheck(){
-  if(!aiKey()){ ai.stage='nokey'; ai.msg='مفيش مفتاح ذكاء اصطناعي متسجل، الجلسة اتحسبت عادي. تقدر تشغّله من «حسابي».'; shotStep='ok'; renderShotStep(); return; }
+  if(!aiKey()){ ai.stage='nokey'; ai.msg='الجلسة اتحسبت عادي، بس مش هقدر أسألك على الورقة من غير مفتاحك.'; shotStep='ok'; renderShotStep(); return; }
   if(!navigator.onLine){ ai.stage='offline'; ai.msg='مفيش نت دلوقتي، الجلسة اتحسبت عادي.'; shotStep='ok'; renderShotStep(); return; }
   ai.stage='checking'; ai.busy=true; ai.quiz=null; shotStep='checking'; renderShotStep();
   aiJudge(state.photoAfter).then(function(j){
@@ -2099,7 +2136,8 @@ function aiStartCheck(){
     ai.quiz={topic:j.topic||'',reason:j.reason||'',questions:j.questions||[]};
     aiAward();
     aiApplyBonus(j.bonus,j.bonusWhy);
-    ai.stage=ai.quiz.questions.length?'offer':'done';
+    ai.stage=ai.quiz.questions.length?'q':'done';
+    ai.idx=0; ai.answers=[];
     if(ai.stage==='done') ai.msg='الورقة دي فيها مذاكرة حقيقية ✓'+(ai.bonus?(' · +'+ai.bonus+' كوينز على المدة'):'');
     shotStep='ok'; renderShotStep(); renderAll();
   }).catch(function(e){
@@ -2125,8 +2163,8 @@ function aiQuizGrade(){
   aiGrade(ai.quiz,ai.answers).then(function(res){
     var got=0,right=0,parts=0;
     (res.results||[]).forEach(function(r){
-      if(r.v==='correct'){ got+=8; right++; }
-      else if(r.v==='partial'){ got+=4; parts++; }
+      if(r.v==='correct'){ got+=90; right++; }
+      else if(r.v==='partial'){ got+=45; parts++; }
     });
     state.coins+=got;
     if(!state.quiz){ state.quiz={asked:0,right:0,coins:0}; }
@@ -2157,7 +2195,7 @@ function renderAIWrap(){
   if(st==='offer'){
     w.innerHTML='<div class="aiBox"><b>الورقة دي فيها مذاكرة حقيقية ✓</b>'+
       (ai.bonus?('<div class="aiCoins" dir="ltr">+'+ai.bonus+' <small>كوينز على المدة</small></div>'+(ai.bonusWhy?('<span>'+escapeHtml(ai.bonusWhy)+'</span>'):'')):'')+
-      '<span>عايز ٣ أسئلة على اللي كتبته؟ كل إجابة صح بـ٨ كوينز، والنص-نص بـ٤.</span>'+
+      '<span>عايز ٣ أسئلة على اللي كتبته؟ كل إجابة صح بـ٩٠ كوينز، والنص-نص بـ٤٥.</span>'+
       '<div class="row2"><button class="btn-main" id="aiGo">يلا</button><button class="btn-main ghost" id="aiNo">مش دلوقتي</button></div></div>';
     $('#aiGo').onclick=aiQuizStart;
     $('#aiNo').onclick=function(){ ai.stage='done'; renderAIWrap(); };
@@ -2165,7 +2203,7 @@ function renderAIWrap(){
   }
   if(st==='q'){
     var q=ai.quiz.questions[ai.idx];
-    w.innerHTML='<div class="aiBox"><div class="aiStep">سؤال '+(ai.idx+1)+' من '+ai.quiz.questions.length+'</div>'+
+    w.innerHTML='<div class="aiBox"><div class="aiStep">سؤال '+(ai.idx+1)+' من '+ai.quiz.questions.length+' · كل صح ٩٠ كوينز</div>'+
       '<b class="aiQ">'+escapeHtml(q.q)+'</b>'+
       '<textarea id="aiAns" class="aiTxt" rows="3" placeholder="اكتب إجابتك بكلامك"></textarea>'+
       '<button class="btn-main" id="aiSend">ابعت الإجابة</button></div>';
@@ -2200,7 +2238,13 @@ function renderAIWrap(){
     $('#aiDone2').onclick=function(){ ai.stage='done'; renderAIWrap(); };
     return;
   }
-  if(st==='skip'||st==='nokey'||st==='offline'){
+  if(st==='nokey'){
+    w.innerHTML='<div class="aiBox"><b>محتاج مفتاحك عشان أسألك على الورقة</b><span>'+escapeHtml(ai.msg)+'</span>'+
+      '<button class="btn-main" id="aiGoKey">حط مفتاح الذكاء الاصطناعي</button></div>';
+    $('#aiGoKey').onclick=function(){ closeDone(); setView('stats'); var c=$('#aiCard'); if(c&&c.scrollIntoView) c.scrollIntoView({behavior:'smooth',block:'center'}); };
+    return;
+  }
+  if(st==='skip'||st==='offline'){
     w.innerHTML='<div class="aiBox"><span>'+escapeHtml(ai.msg)+'</span></div>';
     return;
   }
@@ -2210,18 +2254,159 @@ function renderAIWrap(){
   }
   w.innerHTML='';
 }
+/* ================= DAILY AI QUESTIONS: maths / Quran / deen ================= */
+var SUBJ=[{k:'maths',t:'رياضيات',e:'ر'},{k:'quran',t:'قرآن كريم',e:'ق'},{k:'deen',t:'دين',e:'د'}];
+var QCOIN=90;
+function dailyState(){
+  var t=todayKey();
+  if(!state.daily||state.daily.day!==t){ state.daily={day:t,q:null,res:{},busy:false,err:'',open:''}; }
+  if(!state.daily.res) state.daily.res={};
+  return state.daily;
+}
+function subjOf(k){ for(var i=0;i<SUBJ.length;i++){ if(SUBJ[i].k===k) return SUBJ[i]; } return {k:k,t:k,e:'•'}; }
+function aiDaily(){
+  var prompt='اعمل ٣ أسئلة اختيار من متعدد لطالب ثانوي: واحد رياضيات، وواحد قرآن كريم، وواحد دين (فقه أو سيرة أو عقيدة بسيطة).\n'+
+    '- كل سؤال ليه ٤ اختيارات وإجابة صح واحدة بس، والاختيارات قريبة من بعضها ومش ساذجة.\n'+
+    '- الرياضيات: مسألة واضحة، احسبها خطوة خطوة وتأكد من الإجابة الصح قبل ما تحددها.\n'+
+    '- القرآن والدين: معلومات صحيحة مؤكدة، وابعد عن أي حاجة فيها خلاف بين المذاهب.\n'+
+    '- الأسئلة بالعربي المصري البسيط، كل سؤال في سطر واحد.\n'+
+    'رد بـ JSON بس بالشكل ده:\n'+
+    '{"questions":[{"s":"maths","q":"السؤال","opts":["أ","ب","ج","د"],"a":0,"why":"سطر يوضح الإجابة"},'+
+    '{"s":"quran","q":"...","opts":["..","..","..",".."],"a":2,"why":"..."},'+
+    '{"s":"deen","q":"...","opts":["..","..","..",".."],"a":1,"why":"..."}]}\n'+
+    'a هو رقم الإجابة الصح من ٠ لـ ٣.';
+  return aiAsk([{text:prompt}],{json:true,temp:0.5}).then(function(text){
+    var j=aiJson(text);
+    if(!j||!Array.isArray(j.questions)){ var e=new Error('bad json'); e.code='BADJSON'; throw e; }
+    var out=[];
+    SUBJ.forEach(function(sb){
+      var hit=null;
+      for(var i=0;i<j.questions.length;i++){
+        var q=j.questions[i];
+        if(q&&q.s===sb.k&&q.q&&Array.isArray(q.opts)&&q.opts.length>=2){ hit=q; break; }
+      }
+      if(!hit) return;
+      var a=Math.round(Number(hit.a));
+      if(!(a>=0&&a<hit.opts.length)) a=0;
+      out.push({s:sb.k,q:String(hit.q),opts:hit.opts.slice(0,4).map(function(x){ return String(x); }),a:a,why:String(hit.why||'')});
+    });
+    if(out.length<SUBJ.length){ var e2=new Error('bad questions'); e2.code='BADJSON'; throw e2; }
+    return out;
+  });
+}
+function dailyLoad(force){
+  var d=dailyState();
+  if(!force&&d.q&&d.q.length) return;
+  if(!aiKey()){ d.err='nokey'; d.busy=false; renderDaily(); return; }
+  if(!navigator.onLine){ d.err='offline'; d.busy=false; renderDaily(); return; }
+  d.busy=true; d.err=''; renderDaily();
+  aiDaily().then(function(list){
+    var x=dailyState(); x.busy=false; x.err=''; x.q=list; save(); renderDaily();
+  }).catch(function(e){
+    var x=dailyState(); x.busy=false; x.err=aiErrText(e)||'error'; renderDaily();
+  });
+}
+function renderDaily(){
+  var w=$('#dailyList'); if(!w) return;
+  var d=dailyState();
+  if(d.busy){ w.innerHTML='<div class="aiBox"><div class="aiSpin"></div><b>بجهزلك أسئلة النهارده…</b><span>ثانية واحدة</span></div>'; return; }
+  if(!d.q||!d.q.length){
+    var err=d.err||(!aiKey()?'nokey':(!navigator.onLine?'offline':''));
+    if(err==='nokey'){
+      w.innerHTML='<div class="dNote">أسئلة النهارده بيسألها الذكاء الاصطناعي، ومحتاجة مفتاحك. من غير مفتاح مفيش أسئلة، وباقي اللعبة شغالة عادي.'+
+        '<button class="chip" id="dailyGoKey">حط مفتاحك</button></div>';
+      var bk=$('#dailyGoKey');
+      if(bk) bk.onclick=function(){ setView('stats'); var c=$('#aiCard'); if(c&&c.scrollIntoView) c.scrollIntoView({behavior:'smooth',block:'center'}); };
+      return;
+    }
+    if(err==='offline'){
+      w.innerHTML='<div class="dNote">مفيش نت دلوقتي، والأسئلة بتيجي من الذكاء الاصطناعي.<button class="chip" id="dailyRetry">جرّب تاني</button></div>';
+    } else if(err){
+      w.innerHTML='<div class="dNote">مش قادر أجيب أسئلة النهارده ('+escapeHtml(err)+').<button class="chip" id="dailyRetry">جرّب تاني</button></div>';
+    } else {
+      w.innerHTML='<div class="dNote">٣ أسئلة كل يوم: رياضيات، قرآن، ودين. كل سؤال صح بـ٩٠ كوينز.<button class="chip" id="dailyStart">يلا بينا</button></div>';
+    }
+    var r=$('#dailyRetry'); if(r) r.onclick=function(){ dailyLoad(true); };
+    var st=$('#dailyStart'); if(st) st.onclick=function(){ dailyLoad(true); };
+    return;
+  }
+  var html='';
+  d.q.forEach(function(q){
+    var sb=subjOf(q.s), r=d.res[q.s];
+    var tag = !r ? ('+'+QCOIN+' كوينز') : (r.ok ? ('خدت '+QCOIN+' ✓') : 'خلاص النهاردة');
+    html+='<button class="dq'+(r?(r.ok?' done':' miss'):'')+'" data-s="'+q.s+'">'+
+      '<span class="dqE">'+sb.e+'</span>'+
+      '<span class="dqT"><b>'+sb.t+'</b><small>'+tag+'</small></span>'+
+      '<span class="dqGo">'+(r?'':'›')+'</span></button>';
+  });
+  w.innerHTML=html;
+  Array.prototype.forEach.call(w.querySelectorAll('.dq'),function(el){
+    el.onclick=function(){ openQ(el.getAttribute('data-s')); };
+  });
+}
+function openQ(k){
+  var d=dailyState();
+  d.open=k;
+  renderQ();
+  $('#qOverlay').classList.remove('hidden');
+}
+function closeQ(){
+  var d=dailyState(); d.open='';
+  $('#qOverlay').classList.add('hidden');
+}
+function curQ(){
+  var d=dailyState(), q=null;
+  for(var i=0;i<(d.q||[]).length;i++){ if(d.q[i].s===d.open) q=d.q[i]; }
+  return q;
+}
+function renderQ(){
+  var s=$('#qSheet'); if(!s) return;
+  var d=dailyState(), q=curQ();
+  if(!q){ s.innerHTML=''; return; }
+  var sb=subjOf(q.s), r=d.res[q.s];
+  var h='<h3>'+sb.e+' '+sb.t+'</h3>';
+  if(!r){
+    h+='<p>'+escapeHtml(q.q)+'</p><div class="qOpts">';
+    q.opts.forEach(function(o,idx){ h+='<button class="qOpt" data-i="'+idx+'">'+escapeHtml(o)+'</button>'; });
+    h+='</div>';
+  } else {
+    h+='<p>'+escapeHtml(q.q)+'</p><div class="qOpts">';
+    q.opts.forEach(function(o,idx){
+      var cls = (idx===q.a) ? ' ok' : ((r.pick===idx) ? ' bad' : '');
+      h+='<div class="qOpt'+cls+'">'+escapeHtml(o)+'</div>';
+    });
+    h+='</div><div class="qRes '+(r.ok?'ok':'bad')+'">'+(r.ok ? ('صح ✓ خدت '+QCOIN+' كوينز') : 'الإجابة الصح اتقالت فوق. بكرة سؤال جديد.')+'</div>'+
+      (q.why?'<p style="margin-top:8px">'+escapeHtml(q.why)+'</p>':'')+
+      '<button class="btn-main" id="qClose" style="margin-top:12px">تمام</button>';
+  }
+  s.innerHTML=h;
+  Array.prototype.forEach.call(s.querySelectorAll('.qOpt[data-i]'),function(el){
+    el.onclick=function(){ answerQ(Number(el.getAttribute('data-i'))); };
+  });
+  var c=$('#qClose'); if(c) c.onclick=closeQ;
+}
+function answerQ(idx){
+  var d=dailyState(), q=curQ();
+  if(!q||d.res[q.s]) return;
+  var ok=(idx===q.a);
+  d.res[q.s]={ok:ok,pick:idx};
+  if(ok){ state.coins+=QCOIN; toast('صح ✓ +'+QCOIN+' كوينز'); }
+  else { toast('معلش، الإجابة الصح اتقالت'); }
+  save(); renderQ(); renderDaily(); renderTop();
+}
+
 function renderAI(){
   var c=$('#aiCard'); if(!c) return;
   var k=aiKey();
   if(k){
     c.innerHTML='<div class="aiOn"><b>الذكاء الاصطناعي شغال ✓</b>'+
-      '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد الجلسة بيسألك ٣ أسئلة على اللي كتبته وبتاخد كوينز على إجاباتك.</p>'+
+      '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد الجلسة بيسألك ٣ أسئلة على اللي كتبته، وكمان بيعمل أسئلة النهارده (رياضيات وقرآن ودين). كل سؤال صح بـ٩٠ كوينز.</p>'+
       '<button class="glink" id="aiOff">امسح المفتاح من الجهاز</button></div>';
     $('#aiOff').onclick=function(){ aiClearKey(); toast('المفتاح اتمسح من الجهاز'); };
     return;
   }
   c.innerHTML='<div class="aiOff"><b>شغّل الذكاء الاصطناعي</b>'+
-    '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد كل جلسة بيسألك ٣ أسئلة على اللي كتبته وبتاخد كوينز على إجاباتك. من غيره اللعبة شغالة عادي.</p>'+
+    '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد كل جلسة بيسألك ٣ أسئلة على اللي كتبته، وبيعمل أسئلة النهارده (رياضيات وقرآن ودين). كل سؤال صح بـ٩٠ كوينز. من غيره اللعبة شغالة عادي، بس مفيش أسئلة.</p>'+
     '<p class="aiSmall">هات مفتاح مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> والصقه هنا. المفتاح بيتخزن على الجهاز ده بس ومش بيتبعت لحد غير جوجل.</p>'+
     '<input id="aiKeyIn" class="aiInp" dir="ltr" placeholder="AIza..." autocomplete="off">'+
     '<button class="btn-main" id="aiSave">حفظ المفتاح</button>'+
@@ -2725,6 +2910,8 @@ function init(){
   $('#startBtn').onclick=startTimer;
   $('#doneClose').onclick=closeDone;
   $('#doneBuild').onclick=function(){ closeDone(); setView('shop'); };
+  $('#qOverlay').onclick=function(e){ if(e.target===this) closeQ(); };
+  if(aiKey()) dailyLoad(false);
   $('#plotOverlay').onclick=function(e){ if(e.target===this) closePlot(); };
   $$('#presets .chip').forEach(function(c){
     c.onclick=function(){
