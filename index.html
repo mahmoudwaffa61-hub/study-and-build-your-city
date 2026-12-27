@@ -397,7 +397,7 @@ input[type=text]::placeholder{color:#7f759e}
     <section class="view" id="view-shop">
       <div class="section-title"><b>ابني مدينتك</b><span id="plotsLeft">9 أراضي فاضية</span></div>
       <div class="shop-list" id="shopList"></div>
-      <div class="section-title"><b>عيال المدينة</b><span>بيكبروا مع مذاكرتك</span></div>
+      <div class="section-title" id="kidTitle"><b>عيال المدينة</b><span>بيكبروا مع مذاكرتك</span></div>
       <div id="kidShop"></div>
       <div class="card empty" id="shopTip" style="margin-top:12px">كل مبنى بيزود كوينز الجلسة الجاية. اضغط على أي مبنى في مدينتك لو عايز ترقّيه.</div>
     </section>
@@ -523,6 +523,9 @@ var BUILDINGS={
   university:{name:'جامعة',  cost:550, bonus:7, up:[300,480], desc:'قبة وعواميد ومدرج محاضرات'}
 };
 var ORDER=['house','park','shop','cafe','library','school','tower','stadium','university'];
+/* feature switch: set any of these to true to bring that part back */
+var FEATURES={school:false,university:false,kids:false,teacher:false};
+function has(type){ return FEATURES[type]!==false; }
 var SLOTS=9;
 var SAVE='study-city.v1';
 
@@ -554,6 +557,10 @@ function load(){
       for(var k in state){ if(o[k]!==undefined) state[k]=o[k]; }
     } }
   }catch(e){}
+  if(state.buildings && state.buildings.length){
+    state.buildings=state.buildings.filter(function(b){ return !b||!BUILDINGS[b.type]||has(b.type); });
+  }
+  if(!FEATURES.kids) state.kids=[];
   rollover();
 }
 function rollover(){
@@ -574,7 +581,7 @@ function bonusTotal(){
   var b=0;
   for(var i=0;i<state.buildings.length;i++){
     var x=state.buildings[i], d=BUILDINGS[x.type];
-    if(d) b += d.bonus + (x.level-1);
+    if(d && has(x.type)) b += d.bonus + (x.level-1);
   }
   return b;
 }
@@ -1098,7 +1105,7 @@ var __lifeLast=0;
 function drawScene(ctx,town,opt){
   opt=opt||{};
   var __now=performance.now(), __dt=Math.min(400,__lifeLast?__now-__lifeLast:120); __lifeLast=__now;
-  if(town===state) updateKids(__dt);
+  if(town===state && FEATURES.kids) updateKids(__dt);
   var pal=skyPalette(), night=pal.night;
   var g=ctx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,pal.top); g.addColorStop(1,pal.bot);
@@ -1137,8 +1144,9 @@ function drawScene(ctx,town,opt){
   var items=[], i, p, b;
   for(i=0;i<SLOTS;i++){
     p=plotPos(i); b=list[i];
-    if(b&&BUILDINGS[b.type]) items.push({y:p.base,k:'b',p:p,b:b});
+    if(b&&BUILDINGS[b.type]&&has(b.type)) items.push({y:p.base,k:'b',p:p,b:b});
     else if(!opt.hideEmpty && p.front && (i===list.length||i===list.length+1)) items.push({y:p.base,k:'e',p:p});
+    else if(b && BUILDINGS[b.type] && !has(b.type) && !opt.hideEmpty) items.push({y:p.base,k:'e',p:p});
   }
   var nbs=(town&&town.neighbours)||[];
   var spots=[{x:72,base:270,h:46},{x:146,base:264,h:44},{x:214,base:272,h:47}];
@@ -1146,7 +1154,7 @@ function drawScene(ctx,town,opt){
     items.push({y:spots[i].base,k:'n',sp:spots[i],nb:nbs[i]||{}});
   }
   items.push({y:py,k:'p',x:px});
-  var __kids=(town&&town.kids)||[];
+  var __kids=(town&&town.kids&&FEATURES.kids)?town.kids:[];
   for(i=0;i<__kids.length;i++){ var kk=__kids[i]; if(!kk||kk.inside>0) continue; items.push({y:kidBase(kk),k:'k',kid:kk}); }
   var __school=(town===state)?plotOfType('school'):null;
   if(__school) items.push({y:__school.base+2,k:'t'});
@@ -1428,6 +1436,7 @@ function renderShop(){
   $('#plotsLeft').textContent = free? (free+' أراضي فاضية') : 'المدينة مليانة';
   var list=$('#shopList'); list.innerHTML='';
   ORDER.forEach(function(key){
+    if(!has(key)) return;
     var d=BUILDINGS[key];
     var owned=state.buildings.filter(function(b){return b.type===key;}).length;
     var can= state.coins>=d.cost && free>0;
@@ -1446,6 +1455,7 @@ function renderShop(){
   });
 }
 function buy(key){
+  if(!has(key)) return;
   var d=BUILDINGS[key];
   if(state.buildings.length>=SLOTS){ toast('مفيش أرض فاضية، وسّع مدينتك'); return; }
   if(state.coins<d.cost){ toast('كوينزك مش كفاية'); return; }
@@ -2452,6 +2462,7 @@ function updateKids(dt){
 }
 function kidBase(k){ return 346+((k.seed%6)*4); }
 function drawOneKid(ctx,kk){
+  if(!FEATURES.kids) return;
   var st=kidStage(kk), h=st==='child'?23:(st==='student'?30:32), base=kidBase(kk);
   ctx.fillStyle='rgba(0,0,0,.16)';
   ctx.beginPath(); ctx.ellipse(kk.x,base,6,1.8,0,0,7); ctx.fill();
@@ -2477,6 +2488,7 @@ function drawOneKid(ctx,kk){
   }
 }
 function drawTeacher(ctx,night){
+  if(!FEATURES.teacher) return;
   var sp=plotOfType('school'); if(!sp) return;
   var x=sp.x+20*sp.s, base=sp.base+2;
   drawFigure(ctx,x,base,40,'teacher','الأستاذ حسن',0);
@@ -2613,6 +2625,7 @@ function roomChips(){
   var types=[['school','المدرسة'],['university','الجامعة'],['shop','الدكان']];
   var html='';
   types.forEach(function(t){
+    if(!has(t[0])) return;
     if(plotOfType(t[0])) html+='<button class="chip" data-room="'+t[0]+'">ادخل '+t[1]+'</button>';
   });
   wrap.innerHTML=html;
@@ -2626,6 +2639,7 @@ function townTap(e){
   for(var i=0;i<state.buildings.length;i++){
     var b=state.buildings[i];
     if(['school','university','shop'].indexOf(b.type)<0) continue;
+    if(!has(b.type)) continue;
     var p=plotPos(i);
     var half=(b.type==='university'?22:16)*p.s;
     if(x>p.x-half && x<p.x+half && y>p.base-40*p.s && y<p.base+6){ openRoom(b.type); return; }
@@ -2633,6 +2647,8 @@ function townTap(e){
 }
 function renderKidShop(){
   var w=$('#kidShop'); if(!w) return;
+  var tt=$('#kidTitle'); if(tt) tt.style.display=FEATURES.kids?'':'none';
+  if(!FEATURES.kids){ w.innerHTML=''; return; }
   var n=(state.kids||[]).length;
   var kids=(state.kids||[]).map(function(k){
     return '<span class="kidTag">'+escapeHtml(k.name)+' · '+kidStageName(k)+'</span>';
