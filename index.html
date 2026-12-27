@@ -286,6 +286,11 @@ input[type=text]::placeholder{color:#7f759e}
 .kidList{padding:2px 2px 0}
 .kidCard{margin-top:10px}
 #roomCanvas{max-height:52vh}
+.customRow{display:flex;gap:8px;margin:6px 0 4px}
+.customRow input{flex:1;min-width:0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+  border-radius:12px;color:#f4eee2;font-family:inherit;font-size:13px;padding:9px 12px}
+.customRow input:focus{outline:none;border-color:rgba(255,209,102,.6)}
+.customRow .chip{flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -369,6 +374,10 @@ input[type=text]::placeholder{color:#7f759e}
             <button class="chip on" data-min="25">25</button>
             <button class="chip" data-min="45">45</button>
           </div>
+        </div>
+        <div class="customRow">
+          <input id="customMin" type="number" inputmode="numeric" min="5" max="180" step="5" placeholder="أو اكتب دقايقك (٥ – ١٨٠)">
+          <button class="chip" id="customSet">ظبط الوقت</button>
         </div>
         <div class="ringwrap">
           <svg class="ring" viewBox="0 0 168 168">
@@ -543,7 +552,7 @@ function dayShift(k){
 function defaultState(){
   return {name:'مدينتي', coins:90, buildings:[], totalMinutes:0, totalSessions:0,
           minutesToday:0, sessionsToday:0, lastDay:todayKey(), streak:0,
-          neighbours:[], visited:{}, history:{}, photoBefore:'', photoAfter:'', photoChecks:0, kids:[], pos:{x:150,y:372}};
+          neighbours:[], visited:{}, history:{}, photoBefore:'', photoAfter:'', photoChecks:0, kids:[], customMin:25, pos:{x:150,y:372}};
 }
 var state=defaultState();
 
@@ -1251,6 +1260,15 @@ var timer={mode:'focus', minutes:25, left:1500, total:1500, running:false, endAt
 function sessionReward(min){
   return Math.round(min) + bonusTotal() + (state.sessionsToday===0?10:0);
 }
+function setCustomMin(){
+  var el=$('#customMin'); if(!el) return;
+  var v=parseInt(el.value,10);
+  if(!v||v<5||v>180){ toast('اكتب دقايق من ٥ لـ ١٨٠'); return; }
+  state.customMin=v; save();
+  setMode('focus',v);
+  toast('تمام، '+v+' دقيقة تركيز');
+  try{ el.blur(); }catch(e){}
+}
 function setMode(mode,min){
   timer.mode=mode; timer.minutes=min; timer.total=min*60; timer.left=min*60;
   timer.running=false; clearInterval(timer.iv);
@@ -1290,6 +1308,7 @@ function finishSession(){
     var min=timer.minutes;
     var got=sessionReward(min);
     ai.session={coins:got,min:min}; ai.rewarded=false; ai.stage=''; ai.quiz=null; ai.msg=''; ai.result=null; ai.answers=[]; ai.idx=0;
+    ai.bonus=0; ai.bonusWhy=''; ai.bonusApplied=false;
     state.lastDay=todayKey();
     aiAward();
     $('#doneCoins').innerHTML='<span dir="ltr">+'+fmt(got)+'</span> <small>كوينز</small>';
@@ -1333,6 +1352,11 @@ function renderTimer(){
   if(focus && !timer.running && !state.photoBefore && timer.left>=timer.total) $('#startBtn').textContent='صوّر ورقتك وابدأ';
   $('#rewardHint').textContent = focus? ('هتكسب '+fmt(sessionReward(timer.minutes))+' كوينز') : 'راحة 5 دقايق';
   $$('#presets .chip').forEach(function(c){ c.classList.toggle('on', focus && Number(c.dataset.min)===timer.minutes); });
+  var cm=$('#customMin');
+  if(cm){
+    if(document.activeElement!==cm) cm.value = (focus && [15,25,45].indexOf(timer.minutes)<0)? String(timer.minutes) : '';
+    var cs=$('#customSet'); if(cs) cs.classList.toggle('on', focus && [15,25,45].indexOf(timer.minutes)<0);
+  }
   $('#presets').style.opacity = focus? '1':'0.35';
   var rp=$('#runPill');
   if(rp){
@@ -1985,6 +2009,19 @@ function aiDataPart(dataUrl){
   if(!m) return null;
   return {inline_data:{mime_type:m[1],data:m[2]}};
 }
+function aiBonusMax(){ return Math.max(3, Math.round((ai.session?ai.session.min:25)*0.5)); }
+function aiApplyBonus(n,why){
+  if(ai.bonusApplied||!n||n<1) return;
+  n=Math.max(0,Math.min(aiBonusMax(),Math.round(n)));
+  if(!n) return;
+  ai.bonusApplied=true; ai.bonus=n; ai.bonusWhy=why||'';
+  state.coins+=n; save(); renderAll();
+  try{
+    var base=(ai.session&&ai.session.coins)||0;
+    $('#doneCoins').innerHTML='<span dir="ltr">+'+fmt(base+n)+'</span> <small>كوينز</small>';
+    $('#doneSub').textContent=(ai.session?ai.session.min:0)+' دقيقة تركيز + '+fmt(n)+' على المدة'+(bonusTotal()?' + '+bonusTotal()+' من مباني مدينتك':'');
+  }catch(e){}
+}
 async function aiJudge(photo){
   var img=aiDataPart(photo);
   if(!img){ var e=new Error('no image'); e.code='NOIMAGE'; throw e; }
@@ -1994,13 +2031,16 @@ async function aiJudge(photo){
     '٢) لو مذاكرة: اقرا المحتوى وحدد المادة أو الموضوع، واكتب ٣ أسئلة على نفس اللي مكتوب بالظبط. '+
     'الأسئلة تقيس إنه فهم المحتوى (مش حفظ شكل الصفحة)، وكل سؤال ليه إجابة نموذجية قصيرة.\n'+
     '٣) الأسئلة بالعربي المصري البسيط، كل سؤال في سطر.\n'+
+    '٤) الجلسة دي كانت '+Math.round(ai.session?ai.session.min:0)+' دقيقة مذاكرة متواصلة. حدد مكافأة بالكوينز من ٠ لـ '+aiBonusMax()+' '+
+    'بحيث تكون أكبر كل ما المدة كانت أطول، ومش عشوائية.\n'+
     'رد بـ JSON بس بالشكل ده:\n'+
-    '{"studying":true,"reason":"سبب قصير بالعربي","topic":"الموضوع","questions":[{"q":"سؤال","a":"إجابة نموذجية"}]}\n'+
-    'لو مش مذاكرة: {"studying":false,"reason":"سبب قصير","topic":"","questions":[]}';
+    '{"studying":true,"reason":"سبب قصير بالعربي","topic":"الموضوع","bonus":0,"bonusWhy":"سطر قصير يوضح ليه المكافأة دي","questions":[{"q":"سؤال","a":"إجابة نموذجية"}]}\n'+
+    'لو مش مذاكرة: {"studying":false,"reason":"سبب قصير","topic":"","bonus":0,"bonusWhy":"","questions":[]}';
   var text=await aiAsk([{text:prompt},img],{json:true,temp:0.25});
   var j=aiJson(text);
   if(!j||typeof j.studying!=='boolean'){ var e2=new Error('bad json'); e2.code='BADJSON'; throw e2; }
   j.questions=Array.isArray(j.questions)?j.questions.filter(function(q){ return q&&q.q; }).slice(0,3):[];
+  j.bonus=Math.max(0,Math.min(aiBonusMax(),Math.round(Number(j.bonus)||0)));
   return j;
 }
 async function aiGrade(quiz,answers){
@@ -2058,8 +2098,9 @@ function aiStartCheck(){
     }
     ai.quiz={topic:j.topic||'',reason:j.reason||'',questions:j.questions||[]};
     aiAward();
+    aiApplyBonus(j.bonus,j.bonusWhy);
     ai.stage=ai.quiz.questions.length?'offer':'done';
-    if(ai.stage==='done') ai.msg='الورقة دي فيها مذاكرة حقيقية ✓';
+    if(ai.stage==='done') ai.msg='الورقة دي فيها مذاكرة حقيقية ✓'+(ai.bonus?(' · +'+ai.bonus+' كوينز على المدة'):'');
     shotStep='ok'; renderShotStep(); renderAll();
   }).catch(function(e){
     ai.busy=false; ai.stage='skip'; ai.msg='الذكاء الاصطناعي مش متاح دلوقتي ('+aiErrText(e)+')، الجلسة اتحسبت عادي.';
@@ -2115,6 +2156,7 @@ function renderAIWrap(){
   }
   if(st==='offer'){
     w.innerHTML='<div class="aiBox"><b>الورقة دي فيها مذاكرة حقيقية ✓</b>'+
+      (ai.bonus?('<div class="aiCoins" dir="ltr">+'+ai.bonus+' <small>كوينز على المدة</small></div>'+(ai.bonusWhy?('<span>'+escapeHtml(ai.bonusWhy)+'</span>'):'')):'')+
       '<span>عايز ٣ أسئلة على اللي كتبته؟ كل إجابة صح بـ٨ كوينز، والنص-نص بـ٤.</span>'+
       '<div class="row2"><button class="btn-main" id="aiGo">يلا</button><button class="btn-main ghost" id="aiNo">مش دلوقتي</button></div></div>';
     $('#aiGo').onclick=aiQuizStart;
@@ -2723,6 +2765,8 @@ function init(){
   document.addEventListener('visibilitychange',function(){
     if(!document.hidden && timer.running){ tick(); }
   });
+  var csBtn=$('#customSet'); if(csBtn) csBtn.onclick=setCustomMin;
+  var cmIn=$('#customMin'); if(cmIn) cmIn.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); setCustomMin(); } });
   var rc=$('#roomClose'); if(rc) rc.onclick=closeRoom;
   var ro=$('#roomOverlay'); if(ro) ro.addEventListener('click',function(e){ if(e.target===ro) closeRoom(); });
   var tc=$('#town'); if(tc) tc.addEventListener('click',townTap);
