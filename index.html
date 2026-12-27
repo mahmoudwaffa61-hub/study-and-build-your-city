@@ -1874,7 +1874,7 @@ function renderPhotoCard(){
 }
 function syncDoneButtons(){
   var b=$('#doneBuild'); if(!b||!b.parentNode) return;
-  var locked=(shotStep==='ask'||shotStep==='bad');
+  var locked=(shotStep==='ask'||shotStep==='bad')||(ai.stage==='q');
   b.parentNode.style.display=locked?'none':'';
 }
 function renderShotStep(){
@@ -2186,6 +2186,7 @@ function aiRetake(){
 /* ---- UI ---- */
 function renderAIWrap(){
   var w=$('#aiWrap'); if(!w) return;
+  syncDoneButtons();
   var st=ai.stage;
   if(!st){ w.innerHTML=''; return; }
   if(st==='checking'){
@@ -2206,7 +2207,8 @@ function renderAIWrap(){
     w.innerHTML='<div class="aiBox"><div class="aiStep">سؤال '+(ai.idx+1)+' من '+ai.quiz.questions.length+' · كل صح ٩٠ كوينز</div>'+
       '<b class="aiQ">'+escapeHtml(q.q)+'</b>'+
       '<textarea id="aiAns" class="aiTxt" rows="3" placeholder="اكتب إجابتك بكلامك"></textarea>'+
-      '<button class="btn-main" id="aiSend">ابعت الإجابة</button></div>';
+      '<button class="btn-main" id="aiSend">ابعت الإجابة</button>'+
+      '<div class="lockNote" style="margin-top:8px">جاوب الـ'+ai.quiz.questions.length+' أسئلة وبعدها الكارت بيتقفل.</div></div>';
     var ta=$('#aiAns'); if(ta) setTimeout(function(){ ta.focus(); },80);
     $('#aiSend').onclick=aiQuizAnswer;
     return;
