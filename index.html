@@ -400,7 +400,7 @@ input[type=text]::placeholder{color:#7f759e}
           </div>
         </div>
         <div class="customRow">
-          <input id="customMin" type="number" inputmode="numeric" min="5" max="180" step="5" placeholder="أو اكتب دقايقك (٥ – ١٨٠)">
+          <input id="customMin" type="number" inputmode="numeric" min="1" max="180" step="1" placeholder="أو اكتب دقايقك (١ – ١٨٠)">
           <button class="chip" id="customSet">ظبط الوقت</button>
         </div>
         <div class="ringwrap">
@@ -1295,7 +1295,7 @@ function sessionReward(min){
 function setCustomMin(){
   var el=$('#customMin'); if(!el) return;
   var v=parseInt(el.value,10);
-  if(!v||v<5||v>180){ toast('اكتب دقايق من ٥ لـ ١٨٠'); return; }
+  if(!v||v<1||v>180){ toast('اكتب دقايق من ١ لـ ١٨٠'); return; }
   state.customMin=v; save();
   setMode('focus',v);
   toast('تمام، '+v+' دقيقة تركيز');
