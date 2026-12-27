@@ -1412,6 +1412,7 @@ function setView(v){
   if(v==='shop') renderShop();
   if(v==='neigh') renderNeigh();
   if(v==='stats') renderStats();
+  if(v==='timer') renderDaily();
   window.scrollTo(0,0);
 }
 function renderTop(){
@@ -1963,7 +1964,14 @@ var AI_SYS='أنت مدرّس عربي مصري شاطر. بتقرا صور أو
 var ai={stage:'',busy:false,models:null,quiz:null,answers:[],idx:0,session:null,rewarded:false,msg:''};
 function aiKey(){ try{ return localStorage.getItem(AIKEY)||''; }catch(e){ return ''; } }
 function aiSaveKey(k){ try{ localStorage.setItem(AIKEY,k); localStorage.removeItem(AIMODELS); }catch(e){} ai.models=null; }
-function aiClearKey(){ try{ localStorage.removeItem(AIKEY); localStorage.removeItem(AIMODELS); }catch(e){} ai.models=null; renderAI(); }
+function aiClearKey(){ try{ localStorage.removeItem(AIKEY); localStorage.removeItem(AIMODELS); }catch(e){} ai.models=null; renderAI(); renderDaily(); }
+function aiKeySaved(k){
+  aiSaveKey(k);
+  var d=dailyState(); d.err=''; save();
+  renderAI(); renderDaily();
+  dailyLoad(false);
+  try{ var b=$('#aiSave'); if(b) b.disabled=false; }catch(e){}
+}
 function aiErrText(e){
   if(!e) return 'مش عارف';
   if(e.code==='NO_MODEL') return 'المفتاح مش شايف أي موديل';
@@ -2313,7 +2321,10 @@ function renderDaily(){
   var d=dailyState();
   if(d.busy){ w.innerHTML='<div class="aiBox"><div class="aiSpin"></div><b>بجهزلك أسئلة النهارده…</b><span>ثانية واحدة</span></div>'; return; }
   if(!d.q||!d.q.length){
-    var err=d.err||(!aiKey()?'nokey':(!navigator.onLine?'offline':''));
+    var err=d.err;
+    if(!aiKey()) err='nokey';
+    else if(err==='nokey') err='';
+    else if(!err&&!navigator.onLine) err='offline';
     if(err==='nokey'){
       w.innerHTML='<div class="dNote">أسئلة النهارده بيسألها الذكاء الاصطناعي، ومحتاجة مفتاحك. من غير مفتاح مفيش أسئلة، وباقي اللعبة شغالة عادي.'+
         '<button class="chip" id="dailyGoKey">حط مفتاحك</button></div>';
@@ -2419,10 +2430,15 @@ function renderAI(){
     m.textContent='بنجرب المفتاح…';
     $('#aiSave').disabled=true;
     aiModels(v).then(function(list){
-      aiSaveKey(v); renderAI(); toast('تمام، الذكاء الاصطناعي شغال');
+      aiKeySaved(v); toast('تمام، الذكاء الاصطناعي شغال');
     }).catch(function(e){
+      if(!e||typeof e.status!=='number'){
+        aiKeySaved(v); toast('المفتاح اتسجل، وهنجربه أول ما النت يستقر');
+        return;
+      }
       $('#aiSave').disabled=false;
       m.textContent='المفتاح مش مقبول: '+aiErrText(e);
+      toast('المفتاح مش مقبول: '+aiErrText(e));
     });
   };
 }
