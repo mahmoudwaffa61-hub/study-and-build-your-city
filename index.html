@@ -1961,9 +1961,10 @@ function applyDemo(kind){
 var AIKEY='study-city.gemini.v1', AIMODELS='study-city.gemini.models.v1';
 var GEMINI='https://generativelanguage.googleapis.com/v1beta';
 var AI_SYS='أنت مدرّس عربي مصري شاطر. بتقرا صور أوراق مذاكرة وبتفرّق بين مذاكرة حقيقية وشخبطة، وبتمتحن الطالب على اللي كتبه. بترد بالعربي المصري البسيط. عمرك ما تخمّن من غير ما تبص على الصورة.';
-var ai={stage:'',busy:false,models:null,quiz:null,answers:[],idx:0,session:null,rewarded:false,msg:''};
-function aiKey(){ try{ return localStorage.getItem(AIKEY)||''; }catch(e){ return ''; } }
-function aiSaveKey(k){ try{ localStorage.setItem(AIKEY,k); localStorage.removeItem(AIMODELS); }catch(e){} ai.models=null; }
+var ai={stage:'',busy:false,models:null,quiz:null,answers:[],idx:0,session:null,rewarded:false,msg:'',memKey:''};
+function aiKey(){ try{ return localStorage.getItem(AIKEY)||ai.memKey||''; }catch(e){ return ai.memKey||''; } }
+function aiSaveKey(k){ ai.memKey=k; try{ localStorage.setItem(AIKEY,k); localStorage.removeItem(AIMODELS); }catch(e){} ai.models=null; }
+function aiPersisted(){ try{ return localStorage.getItem(AIKEY)===aiKey(); }catch(e){ return false; } }
 function aiClearKey(){ try{ localStorage.removeItem(AIKEY); localStorage.removeItem(AIMODELS); }catch(e){} ai.models=null; renderAI(); renderDaily(); }
 function aiKeySaved(k){
   aiSaveKey(k);
@@ -2414,6 +2415,7 @@ function renderAI(){
   if(k){
     c.innerHTML='<div class="aiOn"><b>الذكاء الاصطناعي شغال ✓</b>'+
       '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد الجلسة بيسألك ٣ أسئلة على اللي كتبته، وكمان بيعمل أسئلة النهارده (رياضيات وقرآن ودين). كل سؤال صح بـ٩٠ كوينز.</p>'+
+      (aiPersisted()?'':'<p class="aiSmall">المتصفح ده مش بيحفظ المفتاح، فلو قفلت الصفحة هتحتاج تلصقه تاني. افتح اللينك في كروم ولسه هيتحفظ.</p>')+
       '<button class="glink" id="aiOff">امسح المفتاح من الجهاز</button></div>';
     $('#aiOff').onclick=function(){ aiClearKey(); toast('المفتاح اتمسح من الجهاز'); };
     return;
