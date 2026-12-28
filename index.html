@@ -424,7 +424,7 @@ input[type=text]::placeholder{color:#7f759e}
         <div class="card mini"><small>أيام متتالية</small><b id="tStreak">0</b></div>
       </div>
       <div class="card daily-card">
-        <div class="dhead"><b>أسئلة النهارده</b><span id="dailyCoins">٤ كوينز للسؤال</span></div>
+        <div class="dhead"><b>أسئلة النهارده</b><span id="dailyCoins">٩٠ كوينز للسؤال</span></div>
         <div id="dailyList"></div>
       </div>
       
@@ -2172,8 +2172,8 @@ function aiQuizGrade(){
   aiGrade(ai.quiz,ai.answers).then(function(res){
     var got=0,right=0,parts=0;
     (res.results||[]).forEach(function(r){
-      if(r.v==='correct'){ got+=4; right++; }
-      else if(r.v==='partial'){ got+=2; parts++; }
+      if(r.v==='correct'){ got+=90; right++; }
+      else if(r.v==='partial'){ got+=45; parts++; }
     });
     state.coins+=got;
     if(!state.quiz){ state.quiz={asked:0,right:0,coins:0}; }
@@ -2205,7 +2205,7 @@ function renderAIWrap(){
   if(st==='offer'){
     w.innerHTML='<div class="aiBox"><b>الورقة دي فيها مذاكرة حقيقية ✓</b>'+
       (ai.bonus?('<div class="aiCoins" dir="ltr">+'+ai.bonus+' <small>كوينز على المدة</small></div>'+(ai.bonusWhy?('<span>'+escapeHtml(ai.bonusWhy)+'</span>'):'')):'')+
-      '<span>عايز ٣ أسئلة على اللي كتبته؟ كل إجابة صح بـ٤ كوينز، والنص-نص بـ٢.</span>'+
+      '<span>عايز ٣ أسئلة على اللي كتبته؟ كل إجابة صح بـ٩٠ كوينز، والنص-نص بـ٤٥.</span>'+
       '<div class="row2"><button class="btn-main" id="aiGo">يلا</button><button class="btn-main ghost" id="aiNo">مش دلوقتي</button></div></div>';
     $('#aiGo').onclick=aiQuizStart;
     $('#aiNo').onclick=function(){ ai.stage='done'; renderAIWrap(); };
@@ -2213,7 +2213,7 @@ function renderAIWrap(){
   }
   if(st==='q'){
     var q=ai.quiz.questions[ai.idx];
-    w.innerHTML='<div class="aiBox"><div class="aiStep">سؤال '+(ai.idx+1)+' من '+ai.quiz.questions.length+' · كل صح ٤ كوينز</div>'+
+    w.innerHTML='<div class="aiBox"><div class="aiStep">سؤال '+(ai.idx+1)+' من '+ai.quiz.questions.length+' · كل صح ٩٠ كوينز</div>'+
       '<b class="aiQ">'+escapeHtml(q.q)+'</b>'+
       '<textarea id="aiAns" class="aiTxt" rows="3" placeholder="اكتب إجابتك بكلامك"></textarea>'+
       '<button class="btn-main" id="aiSend">ابعت الإجابة</button>'+
@@ -2267,7 +2267,7 @@ function renderAIWrap(){
 }
 /* ================= DAILY AI QUESTIONS: maths / Quran / deen ================= */
 var SUBJ=[{k:'maths',t:'رياضيات',e:'ر'},{k:'quran',t:'قرآن كريم',e:'ق'},{k:'deen',t:'دين',e:'د'}];
-var QCOIN=4;
+var QCOIN=90;
 function dailyState(){
   var t=todayKey();
   if(!state.daily||state.daily.day!==t){ state.daily={day:t,q:null,res:{},busy:false,err:'',open:''}; }
@@ -2338,7 +2338,7 @@ function renderDaily(){
     } else if(err){
       w.innerHTML='<div class="dNote">مش قادر أجيب أسئلة النهارده ('+escapeHtml(err)+').<button class="chip" id="dailyRetry">جرّب تاني</button></div>';
     } else {
-      w.innerHTML='<div class="dNote">٣ أسئلة كل يوم: رياضيات، قرآن، ودين. كل سؤال صح بـ٤ كوينز.<button class="chip" id="dailyStart">يلا بينا</button></div>';
+      w.innerHTML='<div class="dNote">٣ أسئلة كل يوم: رياضيات، قرآن، ودين. كل سؤال صح بـ٩٠ كوينز.<button class="chip" id="dailyStart">يلا بينا</button></div>';
     }
     var r=$('#dailyRetry'); if(r) r.onclick=function(){ dailyLoad(true); };
     var st=$('#dailyStart'); if(st) st.onclick=function(){ dailyLoad(true); };
@@ -2353,9 +2353,40 @@ function renderDaily(){
       '<span class="dqT"><b>'+sb.t+'</b><small>'+tag+'</small></span>'+
       '<span class="dqGo">'+(r?'':'›')+'</span></button>';
   });
+  if(dailyAllDone()){
+    if(d.err){
+      html+='<div class="dNote" style="margin-top:10px">مش قادر أجيب جولة جديدة ('+escapeHtml(d.err)+').<button class="chip" id="dailyAgain">جرّب تاني</button></div>';
+    } else {
+      html+='<div class="dNote" style="margin-top:10px">خلصت أسئلة النهارده ✓ عايز جولة تانية؟<button class="chip" id="dailyAgain">جولة جديدة بـ٤ كوينز</button></div>';
+    }
+  }
   w.innerHTML=html;
   Array.prototype.forEach.call(w.querySelectorAll('.dq'),function(el){
     el.onclick=function(){ openQ(el.getAttribute('data-s')); };
+  });
+  var ag=$('#dailyAgain'); if(ag) ag.onclick=dailyRepeat;
+}
+function dailyAllDone(){
+  var d=dailyState();
+  if(!d.q||!d.q.length) return false;
+  for(var i=0;i<d.q.length;i++){ if(!d.res[d.q[i].s]) return false; }
+  return true;
+}
+function dailyRepeat(){
+  var d=dailyState();
+  if(d.busy) return;
+  if(!aiKey()){ toast('محتاج مفتاح الذكاء الاصطناعي عشان جولة جديدة'); return; }
+  if(!navigator.onLine){ toast('مفيش نت دلوقتي'); return; }
+  if(state.coins<4){ toast('محتاج ٤ كوينز عشان جولة جديدة'); return; }
+  d.busy=true; d.err=''; renderDaily();
+  aiDaily().then(function(list){
+    var x=dailyState();
+    state.coins=Math.max(0,state.coins-4);
+    x.q=list; x.res={}; x.round=(x.round||1)+1; x.busy=false; x.err='';
+    save(); renderDaily(); renderTop();
+    toast('جولة جديدة، بالتوفيق');
+  }).catch(function(e){
+    var x=dailyState(); x.busy=false; x.err=aiErrText(e)||'error'; renderDaily();
   });
 }
 function openQ(k){
@@ -2414,14 +2445,14 @@ function renderAI(){
   var k=aiKey();
   if(k){
     c.innerHTML='<div class="aiOn"><b>الذكاء الاصطناعي شغال ✓</b>'+
-      '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد الجلسة بيسألك ٣ أسئلة على اللي كتبته، وكمان بيعمل أسئلة النهارده (رياضيات وقرآن ودين). كل سؤال صح بـ٤ كوينز.</p>'+
+      '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد الجلسة بيسألك ٣ أسئلة على اللي كتبته، وكمان بيعمل أسئلة النهارده (رياضيات وقرآن ودين). كل سؤال صح بـ٩٠ كوينز.</p>'+
       (aiPersisted()?'':'<p class="aiSmall">المتصفح ده مش بيحفظ المفتاح، فلو قفلت الصفحة هتحتاج تلصقه تاني. افتح اللينك في كروم ولسه هيتحفظ.</p>')+
       '<button class="glink" id="aiOff">امسح المفتاح من الجهاز</button></div>';
     $('#aiOff').onclick=function(){ aiClearKey(); toast('المفتاح اتمسح من الجهاز'); };
     return;
   }
   c.innerHTML='<div class="aiOff"><b>شغّل الذكاء الاصطناعي</b>'+
-    '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد كل جلسة بيسألك ٣ أسئلة على اللي كتبته، وبيعمل أسئلة النهارده (رياضيات وقرآن ودين). كل سؤال صح بـ٤ كوينز. من غيره اللعبة شغالة عادي، بس مفيش أسئلة.</p>'+
+    '<p>بيتأكد إن الورقة فيها مذاكرة حقيقية (مش شخبطة)، وبعد كل جلسة بيسألك ٣ أسئلة على اللي كتبته، وبيعمل أسئلة النهارده (رياضيات وقرآن ودين). كل سؤال صح بـ٩٠ كوينز. من غيره اللعبة شغالة عادي، بس مفيش أسئلة.</p>'+
     '<p class="aiSmall">هات مفتاح مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> والصقه هنا. المفتاح بيتخزن على الجهاز ده بس ومش بيتبعت لحد غير جوجل.</p>'+
     '<input id="aiKeyIn" class="aiInp" dir="ltr" placeholder="AIza..." autocomplete="off">'+
     '<button class="btn-main" id="aiSave">حفظ المفتاح</button>'+
